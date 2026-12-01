@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { uploadMeeting, getMeeting, createEvent } from '../api/client';
+import MeetingRecorder from '../components/MeetingRecorder';
 
 export default function MeetingPage({ onNavigate }) {
   const [name, setName] = useState('팀 프로젝트 주간 회의');
   const [text, setText] = useState('프론트엔드 시안은 11월 12일까지 완료한다.\nAPI 명세는 11월 15일까지 공유한다.');
   const [file, setFile] = useState(null);
+  const [recording, setRecording] = useState(null); // 바로 녹음한 파일 (있으면 가장 먼저 분석)
   const generation = useRef(0);
   useEffect(() => () => { generation.current += 1; }, []);
   const [result, setResult] = useState(null);
@@ -16,7 +18,7 @@ export default function MeetingPage({ onNavigate }) {
     const current = ++generation.current;
     setResult(null);
     try {
-      const input = file || new File([text], 'meeting.txt', { type: 'text/plain' });
+      const input = recording || file || new File([text], 'meeting.txt', { type: 'text/plain' });
       const init = await uploadMeeting(input, name);
       for (let attempt = 0; attempt < 300; attempt++) {
         if (generation.current !== current) return;
@@ -67,9 +69,11 @@ export default function MeetingPage({ onNavigate }) {
               <label>회의 이름</label>
               <input value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
+            <MeetingRecorder onRecorded={setRecording} disabled={loading} />
+            <p className="recorder-or">또는</p>
             <div className="field">
               <label>회의 내용 텍스트</label>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} required={!file} rows={8} />
+              <textarea value={text} onChange={(e) => setText(e.target.value)} required={!file && !recording} rows={8} />
             </div>
             <div className="field">
               <label>회의 파일 (선택하면 텍스트 대신 분석)</label>
