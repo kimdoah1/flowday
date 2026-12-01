@@ -36,6 +36,21 @@ export const deleteEvent = async (eventId) => {
   return request(`/events/${eventId}`, { method: 'DELETE' });
 };
 
+export const getGoogleAuthStatus = async () => {
+  if (USE_MOCK) return { configured: false, connected: false, email: '' };
+  return request('/auth/google/status');
+};
+
+export const syncGoogleCalendar = async () => {
+  if (USE_MOCK) return { status: 'ok', pushed: 0 };
+  return request('/auth/google/sync', { method: 'POST' });
+};
+
+export const disconnectGoogleCalendar = async () => {
+  if (USE_MOCK) return { connected: false };
+  return request('/auth/google/disconnect', { method: 'POST' });
+};
+
 export const aiPlan = async (payload) => {
   if (USE_MOCK) return mock.mockAiPlan(payload);
   return request('/ai/plan', { method: 'POST', body: JSON.stringify(payload) });
