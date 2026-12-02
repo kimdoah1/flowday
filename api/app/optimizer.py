@@ -1,10 +1,15 @@
-
-from datetime import timedelta
+from datetime import date, timedelta
 
 from ortools.sat.python import cp_model
 
 
 MAX_TASKS_PER_DAY = 3
+NATURAL_MAX_TASKS_PER_DAY = 5
+
+
+class OptimizationError(Exception):
+    """자연어 일정 최적화에 실패했을 때 발생하는 예외."""
+    pass
 
 
 def optimize_plan(draft, request):
@@ -257,5 +262,140 @@ def optimize_plan(draft, request):
     optimized_tasks.sort(
         key=lambda task: task["date"]
     )
+
+    return optimized_tasks
+
+
+def optimize_natural_plan(
+    tasks,
+    start_date: date,
+    deadline: date,
+    minutes_by_weekday: dict[int, int],
+    rest_days: list[date] | None = None,
+):
+    """
+    자연어 목표에서 생성된 세부 작업들을 요일별 가용 시간과 휴식일에 맞춰
+    전체 기간에 균등하게 날짜별로 배정합니다.
+    """
+    if rest_days is None:
+        rest_days = []
+
+    if start_date > deadline:
+        raise OptimizationError("시작일은 마감일보다 늦을 수 없습니다.")
+
+    if not tasks:
+        raise OptimizationError("배정할 작업이 없습니다.")
+
+    days: list[date] = []
+    day_capacities: list[int] = []
+
+    current = start_date
+    while current <= deadline:
+        cap = minutes_by_weekday.get(current.weekday(), 0)
+        if current not in rest_days and cap > 0:
+            days.append(current)
+            day_capacities.append(cap)
+        current += timedelta(days=1)
+
+    if not days:
+        raise OptimizationError(
+            "작업을 배정할 수 있는 날짜가 없습니다. 휴식일이나 마감일을 확인해 주세요."
+        )
+
+    max_cap = max(day_capacities)
+    for task in tasks:
+        if task.estimated_minutes <= 0:
+            raise OptimizationError(
+                f"작업 '{task.title}'의 소요 시간이 올바르지 않습니다."
+            )
+        if task.estimated_minutes > max_cap:
+            raise OptimizationError(
+                f"작업 '{task.title}'({task.estimated_minutes}분)이 "
+                f"하루 최대 가능 시간({max_cap}분)을 초과합니다."
+            )
+
+    model = cp_model.CpModel()
+    task_count = len(tasks)
+    day_count = len(days)
+
+    x = {}
+    for i in range(task_count):
+        for j in range(day_count):
+            x[i, j] = model.new_bool_var(f"nat_task_{i}_day_{j}")
+
+    # 1. 모든 작업은 정확히 한 날짜에 배정
+    for i in range(task_count):
+        model.add(sum(x[i, j] for j in range(day_count)) == 1)
+
+    # 2. 날짜별(요일별) 가용 시간 한도 및 최대 작업 개수 제한
+    daily_loads = []
+    for j in range(day_count):
+        daily_minutes = sum(
+            tasks[i].estimated_minutes * x[i, j]
+            for i in range(task_count)
+        )
+        model.add(daily_minutes <= day_capacities[j])
+
+        daily_count = sum(x[i, j] for i in range(task_count))
+        model.add(daily_count <= NATURAL_MAX_TASKS_PER_DAY)
+
+        daily_loads.append(daily_minutes)
+
+    # 3. 각 작업이 배정된 날짜 인덱스 계산 및 순서(sequence) 유지
+    day_indices = [
+        sum(j * x[i, j] for j in range(day_count))
+        for i in range(task_count)
+    ]
+
+    for i in range(task_count - 1):
+        model.add(day_indices[i] <= day_indices[i + 1])
+
+    # 4. 작업 간 날짜 공백이 한쪽으로 쏠리지 않도록 최대 간격 계산
+    max_gap = model.new_int_var(0, day_count, "max_gap")
+    model.add(day_indices[0] <= max_gap)
+    for i in range(task_count - 1):
+        model.add(day_indices[i + 1] - day_indices[i] <= max_gap)
+    model.add((day_count - 1) - day_indices[-1] <= max_gap)
+
+    # 5. 하루 작업량 편차(1순위) + 날짜 간 공백 편차(2순위) 동시 최소화
+    max_daily_load = model.new_int_var(0, max_cap, "max_daily_load")
+    min_daily_load = model.new_int_var(0, max_cap, "min_daily_load")
+
+    for load in daily_loads:
+        model.add(load <= max_daily_load)
+        model.add(load >= min_daily_load)
+
+    model.minimize((max_daily_load - min_daily_load) * 100 + max_gap)
+
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 10.0
+    status = solver.solve(model)
+
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        raise OptimizationError(
+            "주어진 기한과 요일별 공부 시간 내에 모든 분량을 배정할 수 없습니다. "
+            "마감일을 늘리거나 하루 공부 시간을 늘려 주세요."
+        )
+
+    optimized_tasks = []
+    for i, task in enumerate(tasks):
+        assigned_date = None
+        for j, day in enumerate(days):
+            if solver.value(x[i, j]) == 1:
+                assigned_date = day
+                break
+
+        if assigned_date is None:
+            raise OptimizationError(
+                f"작업 '{task.title}'의 날짜를 결정하지 못했습니다."
+            )
+
+        optimized_tasks.append({
+            "title": task.title,
+            "description": task.description,
+            "date": assigned_date.isoformat(),
+            "estimated_minutes": task.estimated_minutes,
+            "sequence": task.sequence,
+        })
 
     return optimized_tasks
