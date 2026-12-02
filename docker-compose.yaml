@@ -20,6 +20,10 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_MODE: ${LLM_MODE:-auto}
       AUDIO_DIR: /data/audio
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/auth/google/callback}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:

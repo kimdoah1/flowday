@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { listEvents, createEvent, updateEvent, deleteEvent } from '../api/client';
+import {
+  listEvents,
+  createEvent,
+  updateEvent,
+  deleteEvent,
+  getGoogleAuthStatus,
+  syncGoogleCalendar,
+  disconnectGoogleCalendar,
+} from '../api/client';
 import EventModal from '../components/EventModal';
 import { dateKey, dateInMonth, eventsForDay, groupEventsByDay, monthCells, SOURCE_LABEL } from '../utils/calendar';
 
@@ -14,6 +22,9 @@ export default function CalendarPage() {
   const [active, setActive] = useState(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [googleStatus, setGoogleStatus] = useState({ configured: false, connected: false, email: '' });
+  const [syncing, setSyncing] = useState(false);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -26,11 +37,64 @@ export default function CalendarPage() {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+
+  const refreshGoogleStatus = useCallback(async () => {
+    try {
+      const status = await getGoogleAuthStatus();
+      setGoogleStatus(status);
+    } catch {
+      // 인증 상태 조회 실패 시 기본 비연동 상태 유지
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    refreshGoogleStatus();
+  }, [refresh, refreshGoogleStatus]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('google_connected') === '1') {
+      window.history.replaceState({}, '', window.location.pathname);
+      refreshGoogleStatus();
+    } else if (params.get('google_error')) {
+      setError(`Google 캘린더 연동 오류: ${params.get('google_error')}`);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [refreshGoogleStatus]);
+
   useEffect(() => {
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [refresh]);
+
+  async function handleGoogleSync() {
+    if (syncing) return;
+    setSyncing(true);
+    setError('');
+    try {
+      const res = await syncGoogleCalendar();
+      const count = res.pushed ?? 0;
+      alert(
+        count > 0
+          ? `구글 캘린더로 ${count}개의 일정을 동기화했습니다.`
+          : '새로 동기화할 일정이 없습니다. 모든 일정이 이미 반영되어 있습니다.'
+      );
+    } catch (e) {
+      setError(e.message ?? '구글 캘린더 동기화에 실패했습니다.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function handleGoogleDisconnect() {
+    try {
+      await disconnectGoogleCalendar();
+      setGoogleStatus((prev) => ({ ...prev, connected: false, email: '' }));
+    } catch (e) {
+      setError(e.message ?? '구글 캘린더 연동 해제에 실패했습니다.');
+    }
+  }
 
   const cells = useMemo(() => monthCells(view.getFullYear(), view.getMonth()), [view]);
   const eventsByDay = useMemo(() => new Map(groupEventsByDay(events)), [events]);
@@ -89,8 +153,38 @@ export default function CalendarPage() {
 
   return <div className="content">
     <div className="page-heading">
-      <div><p className="eyebrow">TEAM SCHEDULE</p><h1>▣ 캘린더</h1><p className="subtitle">AI 계획 · 회의 · Discord에서 등록한 일정을 한곳에서 확인하세요.</p></div>
-      <button className="btn primary" onClick={() => setActive(null)}>+ 일정 추가</button>
+      <div>
+        <p className="eyebrow">TEAM SCHEDULE</p>
+        <h1>▣ 캘린더</h1>
+        <p className="subtitle">AI 계획 · 회의 · Discord에서 등록한 일정을 한곳에서 확인하세요.</p>
+        {googleStatus.connected && (
+          <p className="helper" style={{ marginTop: '4px' }}>
+            ● Google 캘린더 연결됨{googleStatus.email ? ` (${googleStatus.email})` : ''}
+          </p>
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        {googleStatus.connected ? (
+          <>
+            <button className="btn" onClick={handleGoogleSync} disabled={syncing}>
+              {syncing ? '동기화 중...' : '구글 캘린더로 동기화하기'}
+            </button>
+            <button className="btn small" onClick={handleGoogleDisconnect}>
+              연동 해제
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn"
+            onClick={() => {
+              window.location.href = '/api/auth/google/login';
+            }}
+          >
+            구글 캘린더 연동하기
+          </button>
+        )}
+        <button className="btn primary" onClick={() => setActive(null)}>+ 일정 추가</button>
+      </div>
     </div>
     <div className="calendar-view-controls">
       <div className="calendar-view-switch" role="group" aria-label="일정 보기 방식">

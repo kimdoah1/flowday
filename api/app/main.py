@@ -1,8 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.db import initialize
-from app.routers import events, proposals, extract, meetings
-
+from app.routers import events, proposals, extract, meetings, google_auth
 from app.routers import plan
 
 
@@ -11,9 +10,11 @@ async def lifespan(app):
     initialize()
     yield
 
+
 app = FastAPI(title="AI Calendar API", lifespan=lifespan)
 app.include_router(events.router)
 app.include_router(proposals.router)
+app.include_router(google_auth.router)
 app.include_router(extract.router, prefix="/api")
 app.include_router(meetings.router, prefix="/api")
 
