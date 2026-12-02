@@ -113,7 +113,7 @@ export default function PlanPage({ onNavigate }) {
             </div>
 
             {clarification && (
-              <p role="status" style={{ marginBottom: '12px', color: '#b45309', fontSize: '0.9rem' }}>
+              <p role="status" style={{ marginBottom: '12px', color: '#b45309', fontSize: '12px' }}>
                 {clarification}
               </p>
             )}
@@ -135,12 +135,12 @@ export default function PlanPage({ onNavigate }) {
           </div>
 
           {planInfo && (
-            <div style={{ marginBottom: '14px', fontSize: '0.9rem', color: '#475569' }}>
+            <div style={{ marginBottom: '14px', fontSize: '12px', color: '#475569' }}>
               <div>
                 <strong>{planInfo.goal}</strong> ({planInfo.startDate} ~ {planInfo.deadline})
               </div>
               {planInfo.assumptions.map((item, i) => (
-                <div key={i} style={{ marginTop: '4px', fontSize: '0.82rem' }}>
+                <div key={i} style={{ marginTop: '4px', fontSize: '11px' }}>
                   • {item}
                 </div>
               ))}
@@ -155,7 +155,7 @@ export default function PlanPage({ onNavigate }) {
           ) : (
             <div>
               {tasks.map((task, idx) => (
-                <div key={idx} className="step-row">
+                <label key={idx} className="step-row">
                   <input
                     type="checkbox"
                     aria-label={`${task.title} 선택`}
@@ -175,14 +175,15 @@ export default function PlanPage({ onNavigate }) {
                     <small>
                       {task.date} 예정
                       {task.estimated_minutes ? ` · ${task.estimated_minutes}분` : ''}
+                      {task.saved ? ' · 저장됨' : ''}
                     </small>
                     {task.description && (
-                      <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
                         {task.description}
                       </div>
                     )}
                   </div>
-                </div>
+                </label>
               ))}
               <div className="result-action">
                 <button

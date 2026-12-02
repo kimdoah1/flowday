@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   listEvents,
   createEvent,
@@ -24,6 +24,7 @@ export default function CalendarPage() {
   const [error, setError] = useState('');
   const [googleStatus, setGoogleStatus] = useState({ configured: false, connected: false, email: '' });
   const [syncing, setSyncing] = useState(false);
+  const sideRef = useRef(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -117,6 +118,13 @@ export default function CalendarPage() {
     setSelected(day);
     setMode('month');
   }
+  function handleSelectDay(day) {
+    if (!day) return;
+    setSelected(day);
+    if (window.innerWidth <= 768 && sideRef.current) {
+      sideRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
   async function save(payload) {
     if (active) await updateEvent(active.event_id, payload);
     else await createEvent(payload);
@@ -163,7 +171,7 @@ export default function CalendarPage() {
           </p>
         )}
       </div>
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="calendar-header-actions">
         {googleStatus.connected ? (
           <>
             <button className="btn" onClick={handleGoogleSync} disabled={syncing}>
@@ -245,14 +253,14 @@ export default function CalendarPage() {
           </div>
         </div>
         <div className="calendar-grid calendar-weekdays">{WEEK.map(day => <div key={day}>{day}</div>)}</div>
-        <div className="calendar-grid calendar-days">{cells.map((day, index) => <button key={day ?? `empty-${index}`} disabled={!day} aria-label={day ? `${day} 일정 보기` : undefined} onClick={() => setSelected(day)} className={`calendar-day ${day === today ? 'today' : ''} ${day === selected ? 'selected' : ''} ${!day ? 'outside' : ''}`}>
+        <div className="calendar-grid calendar-days">{cells.map((day, index) => <button key={day ?? `empty-${index}`} disabled={!day} aria-label={day ? `${day} 일정 보기` : undefined} onClick={() => handleSelectDay(day)} className={`calendar-day ${day === today ? 'today' : ''} ${day === selected ? 'selected' : ''} ${!day ? 'outside' : ''}`}>
           {day && <><span className="day-number">{Number(day.slice(-2))}</span><div className="calendar-chip-list">
             {eventsForDay(events, day).slice(0, 3).map(event => <span key={event.event_id} className={`calendar-chip source-${event.source} ${event.done ? 'is-done' : ''}`}>{event.title}</span>)}
             {eventsForDay(events, day).length > 3 && <span className="calendar-more">+{eventsForDay(events, day).length - 3}개</span>}
           </div></>}
         </button>)}</div>
       </section>
-      <aside className="panel calendar-side">
+      <aside ref={sideRef} className="panel calendar-side">
         <div className="panel-head"><div><h3 className="panel-title">{selected} 일정</h3><p className="panel-sub">{chosen.length}개 일정</p></div><button className="btn small" onClick={() => setActive(null)}>+ 추가</button></div>
         {chosen.length === 0 ? !loading && !error && <div className="empty-note">이 날에 등록된 일정이 없습니다.</div> : chosen.map(eventRow)}
       </aside>

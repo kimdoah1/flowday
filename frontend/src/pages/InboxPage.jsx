@@ -33,9 +33,11 @@ export default function InboxPage({ proposals = [], error = '', onRefresh = asyn
       </div>
 
       <div className="panel">
-        <button className="btn small" onClick={onRefresh}>새로고침</button>
+        <div className="panel-head">
+          <h3 className="panel-title">일정 후보 검토 ({proposals.length}개 대기 중)</h3>
+          <button className="btn small" onClick={onRefresh}>새로고침</button>
+        </div>
         {error && <p className="event-error" role="alert">{error}</p>}
-        <h3 className="panel-title">일정 후보 검토 ({proposals.length}개 대기 중)</h3>
         {proposals.length === 0 ? (
           <div className="empty-note">{error ? '서버 연결을 확인한 뒤 다시 시도해 주세요.' : '검토할 대기 중인 일정이 없습니다.'}</div>
         ) : (
