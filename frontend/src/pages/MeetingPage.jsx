@@ -6,7 +6,7 @@ export default function MeetingPage({ onNavigate }) {
   const [name, setName] = useState('팀 프로젝트 주간 회의');
   const [text, setText] = useState('프론트엔드 시안은 11월 12일까지 완료한다.\nAPI 명세는 11월 15일까지 공유한다.');
   const [file, setFile] = useState(null);
-  const [recording, setRecording] = useState(null); // 바로 녹음한 파일 (있으면 가장 먼저 분석)
+  const [recording, setRecording] = useState(null);
   const generation = useRef(0);
   useEffect(() => () => { generation.current += 1; }, []);
   const [result, setResult] = useState(null);
@@ -78,6 +78,7 @@ export default function MeetingPage({ onNavigate }) {
             <div className="field">
               <label>회의 파일 (선택하면 텍스트 대신 분석)</label>
               <input type="file" accept=".txt,.mp3,.m4a,.wav,.webm,.ogg" onChange={e => setFile(e.target.files[0] || null)} />
+              <span className="helper">TXT 텍스트 파일이나 음성 파일(.mp3, .m4a, .wav 등)을 선택할 수 있습니다.</span>
             </div>
             <button className="btn primary" type="submit" style={{ width: '100%' }} disabled={loading}>
               {loading ? '분석 처리 중...' : '✦ 요약 및 일정 추출'}

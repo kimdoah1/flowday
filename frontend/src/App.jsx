@@ -31,12 +31,14 @@ export default function App() {
     return () => { clearInterval(timer); window.removeEventListener('focus', refreshProposals); requestVersion.current++; };
   }, [refreshProposals]);
 
+  const pendingCount = proposalError ? 0 : proposals.length;
+
   const navItems = [
-    { key: 'dashboard', label: '대시보드', ico: '▦' },
-    { key: 'calendar', label: '캘린더', ico: '▣' },
-    { key: 'planner', label: 'AI 계획 세분화', ico: '✧', tag: 'AI' },
-    { key: 'meetings', label: '회의록 분석', ico: '◉', tag: 'AI' },
-    { key: 'inbox', label: '채팅 일정 추출', ico: '▤', count: proposalError ? 0 : proposals.length },
+    { key: 'dashboard', label: '대시보드', shortLabel: '대시보드', ico: '▦' },
+    { key: 'calendar', label: '캘린더', shortLabel: '캘린더', ico: '▣' },
+    { key: 'planner', label: 'AI 계획 세분화', shortLabel: 'AI 계획', ico: '✧', tag: 'AI' },
+    { key: 'meetings', label: '회의록 분석', shortLabel: '회의록', ico: '◉', tag: 'AI' },
+    { key: 'inbox', label: '채팅 일정 추출', shortLabel: '채팅 추출', ico: '▤', count: pendingCount },
   ];
 
   const viewNames = {
@@ -73,6 +75,7 @@ export default function App() {
             <button
               key={item.key}
               className={`nav-link ${currentView === item.key ? 'active' : ''}`}
+              aria-current={currentView === item.key ? 'page' : undefined}
               onClick={() => setCurrentView(item.key)}
             >
               <span className="nav-ico">{item.ico}</span> {item.label}
@@ -84,10 +87,10 @@ export default function App() {
 
         <div className="nav-heading teams-heading">MY PROJECTS</div>
         <div className="project-links">
-          <button className="project-link">
+          <button className="project-link" onClick={() => setCurrentView('planner')}>
             <span className="project-dot violet"></span> 오픈소스 SW 팀 프로젝트
           </button>
-          <button className="project-link">
+          <button className="project-link" onClick={() => setCurrentView('calendar')}>
             <span className="project-dot mint"></span> 학기 학습 계획
           </button>
         </div>
@@ -114,6 +117,12 @@ export default function App() {
 
       <main className="main-content">
         <header className="topbar">
+          <div className="mobile-brand">
+            <div className="brand-mark small">✦</div>
+            <strong>flowday</strong>
+            <span className="mobile-divider">/</span>
+            <span className="mobile-current">{viewNames[currentView]}</span>
+          </div>
           <div className="breadcrumb">
             Workspace <span>/</span> <strong>{viewNames[currentView]}</strong>
           </div>
@@ -131,6 +140,23 @@ export default function App() {
         {currentView === 'meetings' && <MeetingPage onNavigate={setCurrentView} />}
         {currentView === 'inbox' && <InboxPage proposals={proposals} error={proposalError} onRefresh={refreshProposals} />}
       </main>
+
+      <nav className="mobile-bottom-nav" aria-label="모바일 하단 메뉴">
+        {navItems.map(item => (
+          <button
+            key={item.key}
+            className={`mobile-nav-item ${currentView === item.key ? 'active' : ''}`}
+            aria-current={currentView === item.key ? 'page' : undefined}
+            onClick={() => setCurrentView(item.key)}
+          >
+            <span className="mobile-nav-ico">
+              {item.ico}
+              {item.count > 0 && <em className="mobile-badge">{item.count}</em>}
+            </span>
+            <span className="mobile-nav-label">{item.shortLabel}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
