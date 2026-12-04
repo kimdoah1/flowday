@@ -12,6 +12,10 @@ async def lifespan(app):
 
 
 app = FastAPI(title="AI Calendar API", lifespan=lifespan)
+from app.workspaces import router as workspace_router
+from app.access import workspace_access
+app.middleware('http')(workspace_access)
+app.include_router(workspace_router)
 app.include_router(events.router)
 app.include_router(proposals.router)
 app.include_router(google_auth.router)

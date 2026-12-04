@@ -14,8 +14,7 @@ meeting-worker 전용 (가이드에 없는 내부 API — 통합 전에 팀 확�
   GET  /api/meetings?status=waiting           → {"meetings": [{"meeting_id", "audio_filename"}]}
   POST /api/meetings/{meeting_id}/result      {"transcript": "..."} 또는 {"error": "..."}
 
-※ 저장은 지금 메모리(dict)에만 한다. 서버를 끄면 사라진다.
-   김도아 님의 DB(models.py)가 준비되면 meetings 테이블로 옮긴다.
+※ 팀 캘린더 모드에서는 PostgreSQL에 저장하며 기존 단일 모드의 메모리 저장도 호환한다.
 """
 
 import os
@@ -29,6 +28,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.meeting_ai import analyze_meeting_text, today_kst
+from app.workspaces import enabled, current, registry
+from psycopg.types.json import Jsonb
 
 # 팀 main.py 가 app.include_router(meetings.router, prefix="/api") 로 등록한다.
 # → 실제 주소는 /api/meetings, /api/meetings/{meeting_id}
@@ -54,6 +55,10 @@ _next_id = 1
 
 def _new_meeting(name: str | None) -> dict:
     global _next_id
+    if enabled():
+        with registry() as conn:
+            return conn.execute("INSERT INTO public.meeting_jobs(workspace_id,name,base_date) VALUES (%s,%s,%s) RETURNING *",
+                                (current()['workspace_id'],name,today_kst())).fetchone()
     with _lock:
         meeting = {
             "meeting_id": _next_id,
@@ -71,10 +76,28 @@ def _new_meeting(name: str | None) -> dict:
     return meeting
 
 
+def _save(meeting):
+    if enabled():
+        with registry() as conn:
+            conn.execute("""UPDATE public.meeting_jobs SET status=%s,summary=%s,transcript=%s,events=%s,error=%s,audio_filename=%s
+                WHERE meeting_id=%s""",(meeting['status'],meeting['summary'],meeting['transcript'],Jsonb(meeting['events']),
+                meeting['error'],meeting['audio_filename'],meeting['meeting_id']))
+
+
+def _find(meeting_id, worker=False):
+    if not enabled(): return _meetings.get(meeting_id)
+    with registry() as conn:
+        if worker:
+            return conn.execute('SELECT * FROM public.meeting_jobs WHERE meeting_id=%s',(meeting_id,)).fetchone()
+        return conn.execute('SELECT * FROM public.meeting_jobs WHERE meeting_id=%s AND workspace_id=%s',
+                            (meeting_id,current()['workspace_id'])).fetchone()
+
+
 def _finish(meeting: dict, transcript: str) -> None:
     result = analyze_meeting_text(transcript, meeting["base_date"])
     meeting.update(status="done", transcript=transcript, summary=result["summary"],
                    events=result["events"], error=None)
+    _save(meeting)
 
 
 def _public(meeting: dict) -> dict:
@@ -102,18 +125,23 @@ async def upload_meeting(file: UploadFile = File(...), name: str | None = Form(N
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = data.decode("cp949", errors="replace")  # 윈도우 메모장 기본 인코딩 대비
-        await run_in_threadpool(_finish, meeting, text)
+        try:
+            await run_in_threadpool(_finish, meeting, text)
+        except Exception:
+            meeting.update(status='failed',error='회의 분석 서버가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.')
+            _save(meeting)
     else:
         filename = f"{meeting['meeting_id']}{ext}"
         (_audio_dir() / filename).write_bytes(data)
         meeting["audio_filename"] = filename
+        _save(meeting)
 
     return {"meeting_id": meeting["meeting_id"], "status": meeting["status"]}
 
 
 @router.get("/{meeting_id}")
 def get_meeting(meeting_id: int) -> dict:
-    meeting = _meetings.get(meeting_id)
+    meeting = _find(meeting_id)
     if meeting is None:
         raise HTTPException(404, "회의를 찾을 수 없습니다.")
     return _public(meeting)
@@ -123,6 +151,9 @@ def get_meeting(meeting_id: int) -> dict:
 
 @router.get("")
 def list_meetings(status: str = "waiting") -> dict:
+    if enabled():
+        with registry() as conn:
+            return {'meetings': conn.execute("SELECT meeting_id,audio_filename FROM public.meeting_jobs WHERE status=%s AND audio_filename IS NOT NULL ORDER BY meeting_id",(status,)).fetchall()}
     items = [
         {"meeting_id": m["meeting_id"], "audio_filename": m["audio_filename"]}
         for m in _meetings.values()
@@ -138,7 +169,7 @@ class WorkerResult(BaseModel):
 
 @router.post("/{meeting_id}/result")
 def save_worker_result(meeting_id: int, body: WorkerResult) -> dict:
-    meeting = _meetings.get(meeting_id)
+    meeting = _find(meeting_id, worker=True)
     if meeting is None:
         raise HTTPException(404, "회의를 찾을 수 없습니다.")
     if body.error or not body.transcript:
@@ -148,4 +179,5 @@ def save_worker_result(meeting_id: int, body: WorkerResult) -> dict:
             _finish(meeting, body.transcript)
         except Exception as exc:  # 분석 실패도 failed 로 기록
             meeting.update(status="failed", transcript=body.transcript, error=str(exc))
+    _save(meeting)
     return _public(meeting)

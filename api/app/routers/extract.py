@@ -48,6 +48,6 @@ def extract(req: ExtractRequest) -> ExtractResponse:
         base = req.base_date or today_kst()
         if period(req.text, base):
             with connect() as conn:
-                busy = conn.execute("SELECT start_at, end_at FROM events UNION ALL SELECT start_at, end_at FROM proposals WHERE status='pending'").fetchall()
+                busy = conn.execute("SELECT start_at, end_at FROM events WHERE deleted_at IS NULL UNION ALL SELECT start_at, end_at FROM proposals WHERE status='pending'").fetchall()
             events = suggest(req.text, base, busy)
     return ExtractResponse(events=events)

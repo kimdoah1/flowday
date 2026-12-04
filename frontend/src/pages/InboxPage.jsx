@@ -1,7 +1,28 @@
-import React from 'react';
-import { approveProposal, rejectProposal } from '../api/client';
+import React, { useEffect, useState } from 'react';
+import { approveProposal, rejectProposal, workspaceMe, connectDiscord } from '../api/client';
 
-export default function InboxPage({ proposals = [], error = '', onRefresh = async () => {} }) {
+export default function InboxPage({ proposals = [], error = '', onRefresh = async () => {}, teamMode = false }) {
+  const [connection,setConnection]=useState(null);
+  const [connectionError,setConnectionError]=useState('');
+  const [showConnect,setShowConnect]=useState(false);
+  const [code,setCode]=useState('');
+  const [confirmed,setConfirmed]=useState(false);
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    if(!teamMode)return;
+    let active=true;
+    const refresh=()=>workspaceMe().then(v=>{if(active)setConnection(v);}).catch(e=>{if(active){setConnection(null);setConnectionError(e.message);}});
+    refresh();const timer=setInterval(refresh,5000);
+    return()=>{active=false;clearInterval(timer);};
+  },[teamMode]);
+  async function handleConnect(e){
+    e.preventDefault();setBusy(true);setConnectionError('');
+    try{
+      await connectDiscord({pairing_code:code,confirm_transfer:confirmed});
+      setCode('');setShowConnect(false);setConfirmed(false);
+      setConnection(await workspaceMe());await onRefresh();
+    }catch(e){setConnectionError(e.message);}finally{setBusy(false);}
+  }
   const handleApprove = async (id) => {
     try {
       await approveProposal(id);
@@ -31,6 +52,22 @@ export default function InboxPage({ proposals = [], error = '', onRefresh = asyn
           <p className="subtitle">대화 속 날짜와 약속을 발견하고, 승인한 일정만 캘린더에 반영합니다.</p>
         </div>
       </div>
+
+      {teamMode && <div className="panel discord-connect-panel">
+        <div className="panel-head">
+          <h3 className="panel-title">Discord 연동</h3>
+          {!connection?.discord_connected && <button className="btn primary" disabled={!connection?.discord_connect_available || busy} onClick={()=>setShowConnect(true)}>Discord 연동하기</button>}
+        </div>
+        <p role="status">{connection?.discord_connected ? '● 연결됨 · 지정 채널의 새 일정 후보가 이 캘린더로 들어옵니다.' : connection ? '○ 이 캘린더에는 Discord가 연결되지 않았습니다.' : '연결 상태를 확인하고 있습니다.'}</p>
+        <p className="subtitle">서버에 설정된 시연용 봇을 연결합니다. 과거 메시지와 다른 캘린더의 일정은 가져오지 않습니다.</p>
+        {connection && !connection.discord_connect_available && !connection.discord_connected && <p>운영자가 시연용 봇과 연결 코드를 설정해야 합니다.</p>}
+        {showConnect && <form onSubmit={handleConnect} className="discord-connect-form">
+          <label className="field">연결 코드<input type="password" autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} required maxLength={128} placeholder="시연용 연결 코드" /></label>
+          <label className="discord-transfer-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} required /> 다른 캘린더에 연결돼 있다면 이 캘린더로 연결을 이동합니다. 기존 일정은 그대로 유지됩니다.</label>
+          <div className="share-actions"><button className="btn primary" disabled={busy || !confirmed}>{busy?'연결 중…':'이 캘린더에 연결'}</button><button type="button" className="btn" disabled={busy} onClick={()=>{setShowConnect(false);setCode('');setConfirmed(false);}}>취소</button></div>
+        </form>}
+        {connectionError && <p className="event-error" role="alert">{connectionError}</p>}
+      </div>}
 
       <div className="panel">
         <div className="panel-head">

@@ -32,6 +32,7 @@ from faster_whisper import WhisperModel
 API_URL = os.getenv("API_URL", "http://api:8000").rstrip("/")
 AUDIO_DIR = Path(os.getenv("AUDIO_DIR", "/data/audio"))
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
+SERVICE_HEADERS = {"X-Worker-Token": os.getenv("WORKER_API_TOKEN", "")}
 POLL_SECONDS = float(os.getenv("POLL_SECONDS", "5"))
 
 _model = None
@@ -54,7 +55,7 @@ def transcribe(audio_path: str) -> str:
 
 def process_waiting_meetings() -> int:
     """대기 중인 회의를 한 번 훑어서 처리한다. 처리한 개수를 돌려준다."""
-    res = requests.get(f"{API_URL}/api/meetings", params={"status": "waiting"}, timeout=10)
+    res = requests.get(f"{API_URL}/api/meetings", params={"status": "waiting"}, headers=SERVICE_HEADERS, timeout=10)
     res.raise_for_status()
     count = 0
     for item in res.json().get("meetings", []):
@@ -66,7 +67,7 @@ def process_waiting_meetings() -> int:
             body = {"transcript": text} if text else {"error": "녹음에서 말소리를 찾지 못했습니다."}
         except Exception as exc:  # 파일 손상 등
             body = {"error": f"전사 실패: {exc}"}
-        requests.post(f"{API_URL}/api/meetings/{meeting_id}/result", json=body, timeout=120).raise_for_status()
+        requests.post(f"{API_URL}/api/meetings/{meeting_id}/result", json=body, headers=SERVICE_HEADERS, timeout=180).raise_for_status()
         print(f"[worker] 회의 {meeting_id} 완료: {'error' if 'error' in body else 'done'}", flush=True)
         count += 1
     return count

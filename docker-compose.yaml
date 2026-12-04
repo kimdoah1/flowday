@@ -19,6 +19,11 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_MODE: ${LLM_MODE:-auto}
+      FLOWDAY_WORKSPACES: ${FLOWDAY_WORKSPACES:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      BOT_API_TOKEN: ${BOT_API_TOKEN:-}
+      DISCORD_PAIRING_CODE: ${DISCORD_PAIRING_CODE:-}
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN:-}
       AUDIO_DIR: /data/audio
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -49,6 +54,7 @@ services:
       API_URL: http://api:8000
       AUDIO_DIR: /data/audio
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN:-}
     volumes:
       - audio-data:/data/audio
     depends_on:
@@ -60,6 +66,7 @@ services:
       API_URL: http://api:8000
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_CHANNEL_ID: ${DISCORD_CHANNEL_ID:-}
+      BOT_API_TOKEN: ${BOT_API_TOKEN:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
     depends_on:

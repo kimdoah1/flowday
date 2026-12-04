@@ -2,10 +2,11 @@ import * as mock from './mock';
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 const BASE_URL = '/api';
+const workspaceHeader = () => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('calendar') || '';
 
 const request = async (url, options = {}) => {
   const res = await fetch(`${BASE_URL}${url}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: { 'Content-Type': 'application/json', 'X-Flowday-Request': '1', 'X-Workspace-ID': workspaceHeader(), ...options.headers },
     ...options,
   });
   if (!res.ok) {
@@ -66,7 +67,7 @@ export const uploadMeeting = async (file, name) => {
   const formData = new FormData();
   if (file) formData.append('file', file);
   if (name) formData.append('name', name);
-  const res = await fetch(`${BASE_URL}/meetings`, { method: 'POST', body: formData });
+  const res = await fetch(`${BASE_URL}/meetings`, { method: 'POST', headers: { 'X-Flowday-Request': '1', 'X-Workspace-ID': workspaceHeader() }, body: formData });
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
     throw new Error(typeof error.detail === 'string' ? error.detail : '회의 업로드 실패');
@@ -98,3 +99,12 @@ export const rejectProposal = async (id) => {
   if (USE_MOCK) return mock.mockRejectProposal(id);
   return request(`/proposals/${id}/reject`, { method: 'POST' });
 };
+export const workspaceMode = () => request('/workspaces/mode');
+export const workspaceMe = () => request('/workspaces/me');
+export const connectDiscord = payload => request('/workspaces/discord/connect', {method:'POST',body:JSON.stringify(payload)});
+export const createWorkspace = payload => request('/workspaces', {method:'POST', body:JSON.stringify(payload)});
+export const inviteInfo = token => request(`/workspaces/invites/${encodeURIComponent(token)}`);
+export const joinWorkspace = (token,payload) => request(`/workspaces/invites/${encodeURIComponent(token)}/join`, {method:'POST',body:JSON.stringify(payload)});
+export const loginWorkspace = (id,payload) => request(`/workspaces/${encodeURIComponent(id)}/login`, {method:'POST',body:JSON.stringify(payload)});
+export const createInvite = () => request('/workspaces/invite', {method:'POST'});
+export const logoutWorkspace = () => request('/workspaces/logout', {method:'POST'});

@@ -48,7 +48,7 @@ NO_PING = discord.AllowedMentions.none()
 class ScheduleBot(discord.Client):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.api = httpx.AsyncClient(base_url=os.getenv("API_URL", "http://api:8000"), timeout=60)
+        self.api = httpx.AsyncClient(base_url=os.getenv("API_URL", "http://api:8000"), timeout=60, headers={"X-Bot-Token": os.getenv("BOT_API_TOKEN", "")})
         self.llm = GeminiClient()  # GEMINI_API_KEY 환경 변수를 읽는다
         self.resets = ResetStore()  # 채널별 초기화 시점
         self.busy: set[int] = set() # 분석 중인 채널 (같은 채널 동시 요청 방지)
