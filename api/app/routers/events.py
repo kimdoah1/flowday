@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, model_validator, ValidationError
 from ..db import connect
 
 router = APIRouter(prefix='/api/events', tags=['events'])
-EventSource = Literal['manual', 'ai_plan', 'meeting', 'discord']
+EventSource = Literal['manual', 'ai_plan', 'meeting', 'discord', 'google']
 
 
 class EventCreate(BaseModel):
@@ -36,7 +36,7 @@ class EventPatch(BaseModel):
 
 
 def find_one(conn, event_id: int):
-    value = conn.execute('SELECT * FROM events WHERE event_id=%s FOR UPDATE', (event_id,)).fetchone()
+    value = conn.execute('SELECT * FROM events WHERE event_id=%s AND deleted_at IS NULL FOR UPDATE', (event_id,)).fetchone()
     if not value:
         raise HTTPException(404, detail='Event not found')
     return value
@@ -44,7 +44,7 @@ def find_one(conn, event_id: int):
 
 @router.get('')
 def list_events(start: date | None = None, end: date | None = None):
-    query = 'SELECT * FROM events WHERE TRUE'
+    query = 'SELECT * FROM events WHERE deleted_at IS NULL'
     params = []
     if start:
         query += ' AND start_at::date >= %s::date'
@@ -60,10 +60,13 @@ def list_events(start: date | None = None, end: date | None = None):
 @router.post('', status_code=status.HTTP_201_CREATED)
 def create_event(item: EventCreate):
     data = item.model_dump()
+    from app.workspaces import identity
+    actor = identity.get() or {}
+    data.update(creator_name=actor.get('name',''), creator_color=actor.get('color','#7357db'))
     with connect() as conn:
         return conn.execute('''
-          INSERT INTO events(title,start_at,end_at,source,memo,done)
-          VALUES(%(title)s,%(start_at)s,%(end_at)s,%(source)s,%(memo)s,%(done)s)
+          INSERT INTO events(title,start_at,end_at,source,memo,done,creator_name,creator_color)
+          VALUES(%(title)s,%(start_at)s,%(end_at)s,%(source)s,%(memo)s,%(done)s,%(creator_name)s,%(creator_color)s)
           RETURNING *
         ''', data).fetchone()
 
@@ -93,7 +96,7 @@ def patch_event(event_id: int, patch: EventPatch):
 @router.delete('/{event_id}', status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(event_id: int):
     with connect() as conn:
-        found = conn.execute('DELETE FROM events WHERE event_id=%s RETURNING event_id', (event_id,)).fetchone()
+        found = conn.execute('UPDATE events SET deleted_at=NOW() WHERE event_id=%s AND deleted_at IS NULL RETURNING event_id', (event_id,)).fetchone()
         if not found:
             raise HTTPException(404, detail='Event not found')
     return None

@@ -27,8 +27,8 @@ def ask_llm(prompt: str, output_model):
                 google_api_key=api_key,
                 temperature=0,
                 max_output_tokens=8192,
-                timeout=60,
-                max_retries=1,
+                timeout=30,
+                max_retries=0,
             )
 
             structured_llm = llm.with_structured_output(output_model)

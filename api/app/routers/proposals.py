@@ -42,12 +42,15 @@ def approve(proposal_id: int):
         if row['status'] == 'rejected':
             raise HTTPException(409, 'Proposal already rejected')
         if row['status'] == 'approved':
-            event = conn.execute('SELECT * FROM events WHERE event_id=%s', (row['event_id'],)).fetchone()
+            event = conn.execute('SELECT * FROM events WHERE event_id=%s AND deleted_at IS NULL', (row['event_id'],)).fetchone()
             if event is None:
                 raise HTTPException(409, 'Approved event was deleted')
             return event
-        event = conn.execute('''INSERT INTO events (title,start_at,end_at,source,memo)
-          VALUES (%(title)s,%(start_at)s,%(end_at)s,%(source)s,%(original_text)s) RETURNING *''', row).fetchone()
+        from app.workspaces import identity
+        actor = identity.get() or {}
+        row.update(creator_name=actor.get('name',''), creator_color=actor.get('color','#7357db'))
+        event = conn.execute('''INSERT INTO events (title,start_at,end_at,source,memo,creator_name,creator_color)
+          VALUES (%(title)s,%(start_at)s,%(end_at)s,%(source)s,%(original_text)s,%(creator_name)s,%(creator_color)s) RETURNING *''', row).fetchone()
         conn.execute("UPDATE proposals SET status='approved',event_id=%s WHERE proposal_id=%s", (event['event_id'], proposal_id))
         return event
 

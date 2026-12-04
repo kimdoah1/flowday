@@ -372,7 +372,7 @@ def create_natural_plan(request: NaturalLanguagePlanRequest):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"계획 생성 중 오류가 발생했습니다: {str(e)}")
+        raise HTTPException(status_code=503, detail="AI 서버가 혼잡하거나 응답하지 않습니다. 잠시 후 다시 시도해 주세요.")
 
 
 # -------------------------
