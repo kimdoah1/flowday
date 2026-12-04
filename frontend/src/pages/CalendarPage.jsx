@@ -56,11 +56,15 @@ export default function CalendarPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('google_connected') === '1') {
-      window.history.replaceState({}, '', window.location.pathname);
+      params.delete('google_connected'); params.delete('google_error');
+      if(!params.has('calendar')) { const id=localStorage.getItem('flowday_calendar'); if(id)params.set('calendar',id); }
+      window.history.replaceState({}, '', window.location.pathname + '?' + params.toString());
       refreshGoogleStatus();
     } else if (params.get('google_error')) {
       setError(`Google 캘린더 연동 오류: ${params.get('google_error')}`);
-      window.history.replaceState({}, '', window.location.pathname);
+      params.delete('google_connected'); params.delete('google_error');
+      if(!params.has('calendar')) { const id=localStorage.getItem('flowday_calendar'); if(id)params.set('calendar',id); }
+      window.history.replaceState({}, '', window.location.pathname + '?' + params.toString());
     }
   }, [refreshGoogleStatus]);
 
@@ -71,16 +75,13 @@ export default function CalendarPage() {
 
   async function handleGoogleSync() {
     if (syncing) return;
+    if (!window.confirm('연결된 Google 기본 캘린더의 일반·종일 일정이 팀 전체에 공유됩니다. 양쪽 추가·수정·삭제를 반영합니다. 동시 수정은 Google 내용을 우선하며 반복 일정은 제외합니다. 동기화할까요?')) return;
     setSyncing(true);
     setError('');
     try {
       const res = await syncGoogleCalendar();
-      const count = res.pushed ?? 0;
-      alert(
-        count > 0
-          ? `구글 캘린더로 ${count}개의 일정을 동기화했습니다.`
-          : '새로 동기화할 일정이 없습니다. 모든 일정이 이미 반영되어 있습니다.'
-      );
+      alert(`Google로 보냄 ${res.pushed ?? 0}건 · 가져옴 ${res.pulled ?? 0}건 · 수정 ${res.updated ?? 0}건 · 삭제 ${res.deleted ?? 0}건 · 충돌 ${res.conflicts ?? 0}건 · 제외 ${res.skipped ?? 0}건`);
+      await refresh();
     } catch (e) {
       setError(e.message ?? '구글 캘린더 동기화에 실패했습니다.');
     } finally {
@@ -146,10 +147,11 @@ export default function CalendarPage() {
   function eventRow(event) {
     return <div key={event.event_id} className="day-event">
       <div className="day-event-main">
-        <span className={`event-dot source-${event.source}`} />
+        <span className={`event-dot source-${event.source}`} style={{background:event.creator_color}} />
         <div>
           <button className="event-edit" onClick={() => setActive(event)}>{event.title}</button>
-          <p className="helper">{event.start_at.slice(11, 16)}–{event.end_at.slice(11, 16)} · {SOURCE_LABEL[event.source] ?? event.source}</p>
+          <p className="helper">{event.all_day ? '종일' : `${event.start_at.slice(11, 16)}–${event.end_at.slice(11, 16)}`} · {SOURCE_LABEL[event.source] ?? event.source}</p>
+          {event.creator_name && <p className="helper" style={{color:event.creator_color}}>● {event.creator_name}</p>}
           {event.memo && <p className="helper">{event.memo}</p>}
         </div>
       </div>
@@ -165,6 +167,7 @@ export default function CalendarPage() {
         <p className="eyebrow">TEAM SCHEDULE</p>
         <h1>▣ 캘린더</h1>
         <p className="subtitle">AI 계획 · 회의 · Discord에서 등록한 일정을 한곳에서 확인하세요.</p>
+        {googleStatus.needs_reauthorization && <p className="event-error" role="alert">Google 캘린더 권한이 빠져 있습니다. 다시 연동하고 캘린더 일정 조회·수정 권한을 허용해 주세요.</p>}
         {googleStatus.connected && (
           <p className="helper" style={{ marginTop: '4px' }}>
             ● Google 캘린더 연결됨{googleStatus.email ? ` (${googleStatus.email})` : ''}
@@ -175,7 +178,7 @@ export default function CalendarPage() {
         {googleStatus.connected ? (
           <>
             <button className="btn" onClick={handleGoogleSync} disabled={syncing}>
-              {syncing ? '동기화 중...' : '구글 캘린더로 동기화하기'}
+              {syncing ? '동기화 중...' : 'Google 양방향 동기화'}
             </button>
             <button className="btn small" onClick={handleGoogleDisconnect}>
               연동 해제
@@ -184,11 +187,13 @@ export default function CalendarPage() {
         ) : (
           <button
             className="btn"
+            disabled={!googleStatus.configured}
+            title={!googleStatus.configured ? 'Google 연결 설정을 준비 중입니다.' : 'Google 계정 연결'}
             onClick={() => {
-              window.location.href = '/api/auth/google/login';
+              if(window.confirm('연결 후 동기화하면 Google 기본 캘린더의 일정이 이 팀에 공유됩니다. 시연용 Google 계정 사용을 권장합니다. 계속할까요?')) window.location.href = '/api/auth/google/login?workspace=' + encodeURIComponent(new URLSearchParams(window.location.search).get('calendar') || '');
             }}
           >
-            구글 캘린더 연동하기
+            {googleStatus.configured ? '구글 캘린더 연동하기' : 'Google 연결 준비 중'}
           </button>
         )}
         <button className="btn primary" onClick={() => setActive(null)}>+ 일정 추가</button>
@@ -255,7 +260,7 @@ export default function CalendarPage() {
         <div className="calendar-grid calendar-weekdays">{WEEK.map(day => <div key={day}>{day}</div>)}</div>
         <div className="calendar-grid calendar-days">{cells.map((day, index) => <button key={day ?? `empty-${index}`} disabled={!day} aria-label={day ? `${day} 일정 보기` : undefined} onClick={() => handleSelectDay(day)} className={`calendar-day ${day === today ? 'today' : ''} ${day === selected ? 'selected' : ''} ${!day ? 'outside' : ''}`}>
           {day && <><span className="day-number">{Number(day.slice(-2))}</span><div className="calendar-chip-list">
-            {eventsForDay(events, day).slice(0, 3).map(event => <span key={event.event_id} className={`calendar-chip source-${event.source} ${event.done ? 'is-done' : ''}`}>{event.title}</span>)}
+            {eventsForDay(events, day).slice(0, 3).map(event => <span key={event.event_id} className={`calendar-chip source-${event.source} ${event.done ? 'is-done' : ''}`} style={{borderLeft:`3px solid ${event.creator_color || "#7357db"}`}}>{event.title}</span>)}
             {eventsForDay(events, day).length > 3 && <span className="calendar-more">+{eventsForDay(events, day).length - 3}개</span>}
           </div></>}
         </button>)}</div>

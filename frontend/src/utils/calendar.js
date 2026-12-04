@@ -17,7 +17,7 @@ export function eventsForDay(events, day) {
   return events.filter(event => event.start_at?.slice(0, 10) === day);
 }
 export function countDone(events) { return events.filter(event => event.done).length; }
-export const SOURCE_LABEL = { manual:'직접 등록', ai_plan:'AI 계획', meeting:'회의', discord:'Discord' };
+export const SOURCE_LABEL = { manual:'직접 등록', ai_plan:'AI 계획', meeting:'회의', discord:'Discord', google:'Google' };
 
 // Keep the selected day when changing month, clamping to the month's last day.
 export function dateInMonth(selected, year, monthIndex) {
