@@ -1,0 +1,9 @@
+# Optional temporary HTTPS access. Never commit real credentials or tunnel URLs.
+# docker compose -f docker-compose.yaml -f docker-compose.https.yaml up -d
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://frontend:80
+    depends_on:
+      - frontend
